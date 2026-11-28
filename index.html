@@ -242,6 +242,7 @@ and deploy WebAssembly that runs on Cloudflare&#39;s edge.</p>
 <li><a href="#-serialization">Serialization</a></li>
 <li><a href="#-npm-packages">npm Packages</a></li>
 <li><a href="#-startup">Startup</a></li>
+<li><a href="#-execution-speed">Execution Speed</a></li>
 <li><a href="#-concurrency">Concurrency</a></li>
 <li><a href="#-platform-limits">Platform Limits</a></li>
 <li><a href="#-out-of-scope">Out of Scope</a></li>
@@ -261,10 +262,10 @@ together.</p>
 <p>The Gradle plugin:</p>
 <pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">plugins</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">	java</span></span>
-<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">	id</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"dev.gmitch215.bytebox"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">) version </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"1.0.1"</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">	id</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"dev.gmitch215.bytebox"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">) version </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"1.0.4"</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">}</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">dependencies</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">implementation</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"dev.gmitch215:bytebox-core:1.0.1"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">) }</span></span></code></pre><p>The loader, for a Worker assembled by hand:</p>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">dependencies</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">implementation</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"dev.gmitch215:bytebox-core:1.0.4"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">) }</span></span></code></pre><p>The loader, for a Worker assembled by hand:</p>
 <pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">bun</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> add</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> @gmitch215/bytebox</span></span></code></pre><hr>
 <h2 id="-quick-start">🚀 Quick Start</h2>
 <pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">package</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> com.example;</span></span>
@@ -679,6 +680,18 @@ class library they are among the largest things a program can reach. Every featu
 <a href="https://github.com/gmitch215/bytebox/blob/master/TECHNICAL_REPORT.md">technical report</a>.</p>
 <p><code>sizeReport</code> prints the module against the meter and against your budget. <code>size { budget = &quot;250KiB&quot; }</code>
 fails the build past a figure of your choosing.</p>
+<hr>
+<h2 id="-execution-speed">🏁 Execution Speed</h2>
+<p>Three compiler changes need no configuration. <code>Math.sqrt</code>, <code>Math.ceil</code> and <code>Math.floor</code> compile to
+WebAssembly instructions, <code>String.hashCode</code> and <code>Arrays.hashCode(char[])</code> hash four characters per
+step, and a thrown exception&#39;s stack is parsed when something reads it. Locally, a fresh string hash
+took 9.45 ms where it took 19.17, and a loop of 100,000 throws and catches 338 ms where it took
+7,116. Workloads that do none of this did not move.</p>
+<p>Strict mode stays on, so a null or out-of-bounds access throws a Java exception that <code>catch</code> and
+<code>finally</code> see. Turning it off in <code>teavm { wasmGC { strict.set(false) } }</code> took matrix multiply from
+62.05 ms to 38.00, at the price of a WebAssembly trap in place of the exception. The measurements
+and the limits of each change are in the <a href="https://github.com/gmitch215/bytebox/blob/master/TECHNICAL_REPORT.md">technical report</a>, and
+<a href="https://github.com/gmitch215/bytebox/blob/master/ADVANCED_USAGE.md">ADVANCED_USAGE.md</a> covers the option.</p>
 <hr>
 <h2 id="-concurrency">🧵 Concurrency</h2>
 <p>Cloudflare Workers run in a single thread and the Web Worker API is unavailable, so there is no
