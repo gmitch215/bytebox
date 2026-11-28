@@ -619,11 +619,12 @@ uses it. It has two flags, <code>zoneHistory</code> and <code>dateFormat</code>,
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">		dateFormat </span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> true</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">	}</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre><p>With <code>zoneHistory</code>, <code>ZoneRules.getTransitions()</code> and <code>getTransitionRules()</code> answer from the bundled
-tzdata 2024b database, and so do <code>nextTransition</code> and <code>previousTransition</code>, at any distance, as a JVM
+tzdata 2026e database, and so do <code>nextTransition</code> and <code>previousTransition</code>, at any distance, as a JVM
 does. Without it the first two throw <code>UnsupportedOperationException</code> and the other two answer <code>null</code>
-past 400 days. The 108,033-byte file and about 40 KB of reader code enter the module only when the
-program calls one of those methods: a Worker that calls <code>getTransitions()</code> once grew from 45,662 to
-193,379 bytes, and one that sets the flag and never calls any of them grew by 495 to 827 bytes.</p>
+past 400 days. The 110,194-byte file and about 40 KB of reader code enter the module only when the
+program calls one of those methods. Measured with the 108,033-byte 2024b file, a Worker that calls
+<code>getTransitions()</code> once grew from 45,662 to 193,379 bytes, and one that sets the flag and never calls
+any of them grew by 495 to 827 bytes.</p>
 <p>With <code>dateFormat</code>, <code>String.format</code> accepts <code>%t</code> and <code>%T</code> for a <code>long</code>, <code>Long</code>, <code>Date</code>, <code>Calendar</code> or
 <code>java.time</code> value in <code>Locale.US</code>, <code>Locale.ENGLISH</code> or no locale. <code>%tZ</code>, <code>%tc</code>, any other locale and an
 instant before 1582-10-15 (a JVM reads the Julian calendar there) are still refused. The flag adds 24
