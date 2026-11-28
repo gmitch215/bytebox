@@ -118,8 +118,11 @@ class WorkflowTest {
 		""".formatted(flow, extra);
 	}
 
-	private static BuildResult build(Path root, String extra, Map<String, String> flow)
-		throws IOException {
+	private static BuildResult build(
+		Path root,
+		String extra,
+		Map<String, String> flow
+	) throws IOException {
 		Map<String, String> sources = new LinkedHashMap<>();
 		sources.put("fixture/Handler.java", Fixtures.fetchHandler());
 		sources.putAll(flow);

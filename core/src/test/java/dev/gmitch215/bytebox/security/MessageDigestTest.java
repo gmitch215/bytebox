@@ -19,21 +19,7 @@ class MessageDigestTest {
 
 	private static final String[] ALGORITHMS = { "MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512" };
 	private static final int[] LENGTHS = {
-		0,
-		1,
-		55,
-		56,
-		63,
-		64,
-		65,
-		111,
-		112,
-		113,
-		127,
-		128,
-		129,
-		1000,
-		4096
+		0, 1, 55, 56, 63, 64, 65, 111, 112, 113, 127, 128, 129, 1000, 4096
 	};
 	private static final String TWO_BLOCK_64 =
 		"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";

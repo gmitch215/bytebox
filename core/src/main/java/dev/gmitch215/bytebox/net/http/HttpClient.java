@@ -73,8 +73,10 @@ public final class HttpClient {
 	 * @return the response
 	 * @throws IOException when the request fails
 	 */
-	public <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler)
-		throws IOException {
+	public <T> HttpResponse<T> send(
+		HttpRequest request,
+		HttpResponse.BodyHandler<T> handler
+	) throws IOException {
 		try {
 			return read(request, handler, Bytebox.fetch(request.uri().toString(), init(request)));
 		} catch (RuntimeException failed) {

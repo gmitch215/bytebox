@@ -130,8 +130,11 @@ class KotlinTest {
 	}
 
 	/** Writes a Fixtures project and applies the Kotlin plugin next to the bytebox one. */
-	private static void project(Path root, String buildScript, Map<String, String> sources)
-		throws IOException {
+	private static void project(
+		Path root,
+		String buildScript,
+		Map<String, String> sources
+	) throws IOException {
 		Fixtures.project(root, buildScript, Map.of());
 		Path build = root.resolve("build.gradle.kts");
 		Files.writeString(

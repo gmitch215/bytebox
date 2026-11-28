@@ -88,8 +88,11 @@ public final class Instrument {
 	 * @return the instrumented class, at its original version
 	 * @throws IOException when the class cannot be read
 	 */
-	private static byte[] instrument(Instrumenter instrumenter, byte[] original, String name)
-		throws IOException {
+	private static byte[] instrument(
+		Instrumenter instrumenter,
+		byte[] original,
+		String name
+	) throws IOException {
 		byte[] instrumented = instrumenter.instrument(Versions.lower(original), name);
 		Versions.major(instrumented, Versions.major(original));
 		return instrumented;

@@ -199,8 +199,11 @@ public class ReentrantLock implements Lock {
 		}
 
 		/** Releases every hold, waits for a signal, and takes the same holds back before returning. */
-		private long park(long nanos, boolean timed, boolean interruptible)
-			throws InterruptedException {
+		private long park(
+			long nanos,
+			boolean timed,
+			boolean interruptible
+		) throws InterruptedException {
 			Thread self = Thread.currentThread();
 			if (interruptible && Thread.interrupted()) throw new InterruptedException();
 

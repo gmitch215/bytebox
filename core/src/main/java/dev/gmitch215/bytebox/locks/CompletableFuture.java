@@ -245,7 +245,8 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
 	 */
 	@Override
 	public T get(long timeout, TimeUnit unit)
-		throws InterruptedException, ExecutionException, TimeoutException {
+		throws InterruptedException, ExecutionException, TimeoutException
+	{
 		long deadline = Deadline.after(unit.toNanos(timeout));
 		synchronized (monitor) {
 			while (!done) {

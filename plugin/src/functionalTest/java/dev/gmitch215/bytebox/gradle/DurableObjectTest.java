@@ -176,8 +176,11 @@ class DurableObjectTest {
 		);
 	}
 
-	private static BuildResult build(Path root, String objectClass, Map<String, String> object)
-		throws IOException {
+	private static BuildResult build(
+		Path root,
+		String objectClass,
+		Map<String, String> object
+	) throws IOException {
 		Map<String, String> sources = new LinkedHashMap<>();
 		sources.put("fixture/Handler.java", Fixtures.fetchHandler());
 		sources.putAll(object);

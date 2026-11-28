@@ -107,8 +107,10 @@ public class InetAddress {
 	 * @return the address
 	 * @throws UnknownHostException when the length is neither four nor sixteen
 	 */
-	public static InetAddress getByAddress(String host, byte[] address)
-		throws UnknownHostException {
+	public static InetAddress getByAddress(
+		String host,
+		byte[] address
+	) throws UnknownHostException {
 		if (address == null || (address.length != 4 && address.length != 16)) {
 			throw new UnknownHostException("an address is four or sixteen bytes");
 		}

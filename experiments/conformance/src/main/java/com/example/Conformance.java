@@ -106,15 +106,8 @@ public final class Conformance {
 			all[at++] = Double.longBitsToDouble((1L << bit) + 1);
 		}
 		long[] ends = {
-			2L,
-			3L,
-			0x000ffffffffffffeL,
-			0x000fffffffffffffL,
-			0x0010000000000000L,
-			0x0010000000000001L,
-			0x000ffffffffffffdL,
-			0x0008000000000000L,
-			0x0000000000000064L,
+			2L, 3L, 0x000ffffffffffffeL, 0x000fffffffffffffL, 0x0010000000000000L,
+			0x0010000000000001L, 0x000ffffffffffffdL, 0x0008000000000000L, 0x0000000000000064L,
 			0x00000000000003e8L
 		};
 		for (long bits : ends) all[at++] = Double.longBitsToDouble(bits);
@@ -693,7 +686,10 @@ public final class Conformance {
 			{ "(?c)a", "a" },
 			{ "(?i", "a" }
 		});
-		rows(Pattern.CASE_INSENSITIVE, new String[][] { { "(?-i)x", "x", "X" }, { "(?)x", "X" } });
+		rows(Pattern.CASE_INSENSITIVE, new String[][] {
+			{ "(?-i)x", "x", "X" },
+			{ "(?)x", "X" }
+		});
 		rows(Pattern.DOTALL, new String[][] { { "(?-s).", "\n", "a" } });
 		rows(Pattern.COMMENTS, new String[][] { { "(?-x) a", " a", "a" } });
 		rows(Pattern.LITERAL, new String[][] { { "(?i)a", "(?i)a", "A" } });
