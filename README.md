@@ -485,11 +485,12 @@ bytebox {
 ```
 
 With `zoneHistory`, `ZoneRules.getTransitions()` and `getTransitionRules()` answer from the bundled
-tzdata 2024b database, and so do `nextTransition` and `previousTransition`, at any distance, as a JVM
+tzdata 2026e database, and so do `nextTransition` and `previousTransition`, at any distance, as a JVM
 does. Without it the first two throw `UnsupportedOperationException` and the other two answer `null`
-past 400 days. The 108,033-byte file and about 40 KB of reader code enter the module only when the
-program calls one of those methods: a Worker that calls `getTransitions()` once grew from 45,662 to
-193,379 bytes, and one that sets the flag and never calls any of them grew by 495 to 827 bytes.
+past 400 days. The 110,194-byte file and about 40 KB of reader code enter the module only when the
+program calls one of those methods. Measured with the 108,033-byte 2024b file, a Worker that calls
+`getTransitions()` once grew from 45,662 to 193,379 bytes, and one that sets the flag and never calls
+any of them grew by 495 to 827 bytes.
 
 With `dateFormat`, `String.format` accepts `%t` and `%T` for a `long`, `Long`, `Date`, `Calendar` or
 `java.time` value in `Locale.US`, `Locale.ENGLISH` or no locale. `%tZ`, `%tc`, any other locale and an

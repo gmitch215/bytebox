@@ -1846,6 +1846,23 @@ claimed to still hold. The raw requests, traces, per-case CSV files and scripts 
 ignored `.remember/v11/edge/` directory; `bash .remember/v11/edge/build.sh` and `verify.mjs`
 regenerate the semantic results.
 
+## Zone History After tzdata 2024b
+
+On 2026-11-27 the CI lanes (Temurin 21.0.13 on Ubuntu, macOS and Windows) failed
+`ZoneHistoryTest` for `Africa/Casablanca` only, in both the transition list and the next and previous
+change checks, where they had passed on 2026-10-09. For an instant of 2026-03-22T02:00Z the JVM said
+the next transition was `Overlap at 2026-09-20T02:00+01:00 to Z` and the bundle, tzdata 2024b from
+ThreeTen-Backport 1.7.0, said `Overlap at 2027-02-07T03:00+01:00 to Z`. The other seven zones agreed.
+The JVMs on the development machine (JDK 21.0.8, 25.0.2 and 27, all tzdata 2025b) agreed with 2024b,
+so the lane that failed was the first to carry the newer rules. ThreeTen-Backport 1.7.5 ships tzdata
+2026e in a 110,194-byte `TZDB.dat` (108,033 before) and answers the same instant as the CI JVM did,
+checked against that one instant, not against the CI JVM's full list. Version 1.0.4 bumps to it. The
+Casablanca cases now run only when the JVM and the bundle carry the same database version, because
+Morocco republishes its schedule every year and any JVM older or newer than the bundle can disagree
+after the last settled one. The size deltas under Opt-In Extras were measured with the 2024b file and
+were not repeated; they are about 2,161 bytes low for any program that keeps the history. The CI JVM's
+own tzdata version was not read, so whether it equals 2026e is unknown.
+
 ## Reproducibility
 
 The same source and the same compiler settings emit a byte-identical binary and an identical runtime

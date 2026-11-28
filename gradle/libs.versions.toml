@@ -4,7 +4,7 @@ jacoco = "0.8.13"
 junit = "6.0.2"
 kotlin = "2.4.20"
 teavm = "0.15.0"
-threetenbp = "1.7.0"
+threetenbp = "1.7.5"
 
 [libraries]
 annotations = { module = "org.jetbrains:annotations", version.ref = "annotations" }

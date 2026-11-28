@@ -542,14 +542,16 @@ write may cost more or less per call.
 
 The `classlib` block keeps a part of the class library out of every module that does not use it.
 `classlib { zoneHistory = true }` makes `ZoneRules.getTransitions()` and `getTransitionRules()`
-answer from ThreeTen-Backport's 2024b timezone database, read by a reader written for the purpose
+answer from ThreeTen-Backport's 2026e timezone database (2024b until 1.0.4), read by a reader written for the purpose
 because ThreeTen's own builds a class that extends the substituted `ZoneRules`. The generated entry
 point registers the reader in a static block before it constructs the handler, so a handler that
 asks in its constructor finds it.
 
-The cost lands only where the program asks. The 108,033-byte database reaches the module through
-TeaVM's resources policy when `ZoneHistory` is among the classes the program kept, and the compiler
-keeps it only when a program calls one of the two methods. Measured:
+The cost lands only where the program asks. The database reaches the module through TeaVM's
+resources policy when `ZoneHistory` is among the classes the program kept, and the compiler keeps it
+only when a program calls one of the two methods. It is 110,194 bytes since 1.0.4. The tables below
+were measured with the 108,033-byte 2024b file and not rebuilt, so the deltas that include it are
+about 2,161 bytes low. Measured:
 
 | Program                                        | Flag off | `zoneHistory` | Delta    |
 | ---------------------------------------------- | -------- | ------------- | -------- |
@@ -564,9 +566,12 @@ tree, so the size is what to compare. With the flag on, `nextTransition` and `pr
 answer from the history too, at any distance, and agree with a JVM at every transition, one second
 either side, and over a sweep from 1716 to 2350 for eight zones (London, New York, Kolkata, Lord
 Howe, Casablanca, Tokyo, Moscow and UTC). A zone the bundle lacks keeps the 400 day search from
-`Intl`, and so does every zone with the flag off. The history is 2024b and the platform's database
-is newer, so a zone changed since could disagree between the two; no zone tested did. No startup
-cost was measured.
+`Intl`, and so does every zone with the flag off. The history is 2026e since 1.0.4 and the platform's
+database moves on its own, so a zone changed since could disagree between the two. One did while
+the bundle was 2024b: a CI JVM carrying newer Morocco rules answered a different next transition
+after 2026-03-22 for `Africa/Casablanca` (2026-09-20 where the bundle said 2027-02-07), and 2026e
+gives the JVM's answer. `ZoneHistoryTest` now compares Casablanca with a JVM only when both carry the
+same database version. No startup cost was measured.
 
 `classlib { dateFormat = true }` switches on `%t` and `%T`. The only way to keep the conversion out
 of a module is a hook in `Formatter`, which every `String.format` call reaches, so the hook has a

@@ -23,8 +23,11 @@ final class Fixtures {
 	 * @param sources source files, as path to content
 	 * @throws IOException when the project cannot be written
 	 */
-	static void project(Path root, String buildScript, java.util.Map<String, String> sources)
-		throws IOException {
+	static void project(
+		Path root,
+		String buildScript,
+		java.util.Map<String, String> sources
+	) throws IOException {
 		Files.createDirectories(root);
 		Files.writeString(
 			root.resolve("settings.gradle.kts"),
@@ -65,7 +68,7 @@ final class Fixtures {
 				implementation("org.teavm:teavm-jso-apis:0.15.0")
 				// a file dependency carries no transitive metadata, so what core's own published
 				// metadata would bring along is named here instead
-				implementation("org.threeten:threetenbp:1.7.0")
+				implementation("org.threeten:threetenbp:1.7.5")
 			}
 
 			%s

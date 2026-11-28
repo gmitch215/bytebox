@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -38,6 +39,16 @@ class ZoneHistoryTest {
 
 	// #region against a JVM
 
+	// morocco republishes its ramadan schedule every year, so only the same database agrees
+	private static void assumeSameDatabase(String zoneId) {
+		if (!zoneId.equals("Africa/Casablanca")) return;
+		assumeTrue(
+			java.time.zone.ZoneRulesProvider.getVersions(zoneId)
+				.lastKey()
+				.equals(org.threeten.bp.zone.ZoneRulesProvider.getVersions(zoneId).lastKey())
+		);
+	}
+
 	@ParameterizedTest
 	@ValueSource(
 		strings = {
@@ -52,6 +63,7 @@ class ZoneHistoryTest {
 	)
 	@DisplayName("lists the same transitions and rules a JVM does")
 	void agreesWithAJVM(String zoneId) {
+		assumeSameDatabase(zoneId);
 		ZoneHistory.register();
 		IntlZoneRules ours = derived(zoneId);
 		java.time.zone.ZoneRules theirs = real(zoneId);
@@ -75,6 +87,7 @@ class ZoneHistoryTest {
 	)
 	@DisplayName("finds the next and the previous change wherever a JVM does")
 	void changesAgreeWithAJVM(String zoneId) {
+		assumeSameDatabase(zoneId);
 		ZoneHistory.register();
 		IntlZoneRules ours = derived(zoneId);
 		java.time.zone.ZoneRules theirs = real(zoneId);
