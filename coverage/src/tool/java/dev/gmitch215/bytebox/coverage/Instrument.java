@@ -18,6 +18,8 @@ import org.jacoco.core.instr.Instrumenter;
  */
 public final class Instrument {
 
+	private static final String HASH = "dev/gmitch215/bytebox/text/Hash.class";
+
 	private Instrument() {}
 
 	/**
@@ -67,12 +69,15 @@ public final class Instrument {
 	 * Probing one records the compiler's execution rather than the Worker's, against a class the
 	 * Worker never runs.
 	 *
+	 * <p>{@code Hash} is the body of {@code String.hashCode}, and the probe holder keys its maps by
+	 * string, so a probe in it hashes a string, which runs the probe again and never returns.
+	 *
 	 * <p>The retargeted packages are not on this list. The classes a policy names are rewritten before
 	 * they are compiled, and probing them turns out to survive that: {@code java.net.Socket} carries
 	 * its probes through the rename and reports them the same way anything else does.
 	 */
 	private static boolean compilerFacing(String relative) {
-		return relative.endsWith("/Substitutions.class");
+		return relative.endsWith("/Substitutions.class") || relative.equals(HASH);
 	}
 
 	/**
