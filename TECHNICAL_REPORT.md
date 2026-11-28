@@ -81,6 +81,9 @@ OpenJDK 21.0.8 (Temurin, the toolchain's major) for the regex, formatter and zon
 25.0.2 and 27 as cross-checks where a section says so, and OpenJDK 27 for the Kotlin transcripts and
 the `CompletableFuture` scenarios.
 
+The Native Math, Char Hashes and Lazy Stacks section came with 1.0.4 and names its own machine: an
+Apple M2 Pro on macOS 26.5.2 with Node 26.13.1, JDK 27 and Wrangler 4.127.0.
+
 ## Codegen
 
 workerd permits WebAssembly compilation during module evaluation and forbids it inside a request. The
@@ -1720,6 +1723,128 @@ The committed `samples/durable-object`, `samples/queue-consumer` and `samples/wo
 changed, so they still write the old shapes: the corrected declarations are in the scratch copies. No
 check in `.github/workflows/e2e.yml` runs a dry run per sample. Source: `results/V2.md` and
 `results/W5.md`.
+
+## Native Math, Char Hashes and Lazy Stacks
+
+Measured 2026-11-27 for 1.0.4, on an Apple M2 Pro, macOS 26.5.2, Node 26.13.1 (V8 14.6), JDK 27,
+TeaVM 0.15.0 and Wrangler 4.127.0. Three changes, each aimed at a cost the earlier sections left
+unexplained. `WasmOptimizationPlugin` emits `f64.sqrt`, `f64.ceil` and `f64.floor` for the exact
+`Math(double): double` signatures and rewrites the bodies of `String.hashCode` and
+`Arrays.hashCode(char[])` to read four UTF-16 units per step with the sequential loop's `int`
+overflow. `PackWasmTask` rewrites the one eager stack capture in the generated runtime so the
+`Error` is kept at the throw site and its stack is parsed when `getStack()` first runs. Each change
+leaves TeaVM's frame formatting, deobfuscation and constructor-frame filtering alone, and the stack
+patch applies only when exactly one capture block of TeaVM 0.15.0's shape is present.
+
+Local figures are medians of three processes with the first call of each dropped, apart from the
+exception rows, which are one process with four warm calls. The baseline uses the published TeaVM
+jars and a copy of the core jar without the plugin's service registration. The lazy exception arm
+swaps only the runtime of the same baseline module.
+
+| Workload                    | Baseline warm ms | Tuned warm ms | JVM warm ms | Tuned over JVM |
+| --------------------------- | ---------------- | ------------- | ----------- | -------------- |
+| array hash                  | 43.29            | 22.69         | 3.90        | 5.82           |
+| fresh string hash           | 19.17            | 9.45          | 2.60        | 3.63           |
+| log application             | 72.44            | 69.08         | 36.85       | 1.87           |
+| n-body                      | 98.45            | 97.60         | 107.05      | 0.91           |
+| throw and catch, lazy only  | 7,116.45         | 337.96        |             |                |
+| caught bounds failure, lazy | 3,340.03         | 142.80        |             |                |
+
+The first n-body call took 462.33 ms before and 229.27 ms after, while the warm figures are within
+1%. The change shows up in the cold call and not in steady state, and the cause was not isolated.
+The math-only probe lost 55 bytes and all three math imports; the combined candidate added 184 bytes
+to the kernel module (50,804 to 50,988) and 91 to the log application (30,649 to 30,740). The array
+hash is still 5.8 times HotSpot's intrinsic.
+
+**Correctness.** `edge/verify.mjs` drives a freshly built module through the product loader. 36 math
+inputs matched, signed zero, NaN, infinity and subnormals included; printed frames and the addresses
+handed to the deobfuscator were equal between eager and lazy runtimes; escaped Java messages were
+preserved; and 400,000 UTF-16 inputs hashed to HotSpot's values. `HashTest` covers lengths 0 to 511
+against `String.hashCode` and `Arrays.hashCode`, and `SizeTaskTest` covers the patch, its
+idempotence and the refusal of an ambiguous match.
+
+**Deployed.** A temporary Worker holding nine arms ran 189 requests on a paid account and 63 on a
+student account, loading the modules through `npm/src/loader.ts`. CPU time comes from `wrangler
+tail` and exists for 88 of the 189 paid requests (73,193 ms in all) and 17 of the 63 student ones.
+
+| Lane    | Requests | HTTP 200 | 422, bounds trap | 503, resource failure | Upload startup |
+| ------- | -------- | -------- | ---------------- | --------------------- | -------------- |
+| paid    | 189      | 186      | 3                | 0                     | 100 ms         |
+| student | 63       | 12       | 1                | 50                    | 86 ms          |
+
+Every successful checksum agreed by workload within each lane. The student failures were Cloudflare
+1102, with eight `exceededCpu` tail events, and are kept as a result. Paid median CPU, with sample
+counts: n-body 455.5 ms (2) baseline against 302 (2) tuned, array hash 127 (3) against 31 (3), fresh
+string hash 25 (3) against 19 (3), log application 266 (3) against 138 (3), throw and catch 1,631 (2)
+against 408 (1), caught bounds failure 666 (1) against 404 (1).
+
+Read the paid figures with their noise floor. Workloads the change cannot touch moved as much:
+matrix multiply read 437 ms baseline and 469 tuned, trees 443 and 593, and the `churn1` kernel 369.5
+and 554, on the same machine code. A paid n-body improvement of 455.5 to 302 ms is therefore not
+attributable to the tuned code, and the local warm figures say it is not steady state. The array hash,
+log application and exception rows differ by more than that spread, and their local rows agree in
+direction; the fresh string hash row (25 ms against 19) does not. The paid
+pass used the first version of the stack patch and fixed arm order; the student pass used the final
+package, which differs only in the name of the capture binding; the request script now rotates arm
+order. Isolate reuse on the edge is unknown.
+
+**Cost.** The paid lane's 190 requests are estimated at no more than $0.114057, at $0.30 per million
+requests and $0.02 per million CPU milliseconds, assuming every request ran 30 seconds. The invoice
+was not checked. The temporary Workers and the earlier free-account pilot (eight n-body requests,
+seven answered, one `exceededCpu` termination, 59 ms startup) were deleted afterwards.
+
+### Strict WasmGC Checks
+
+The Gradle convention already defaults `teavm.wasmGC.strict` to true. With it off a null or
+out-of-bounds access traps in WebAssembly, skipping Java `catch` and `finally` and leaving earlier
+writes in place. `edge/verify.mjs` confirmed that valid access runs `finally` in both modes, that
+strict mode ran the Java handler and cleanup on null, negative-index and upper-bound failures, and
+that non-strict mode trapped with only the prior write recorded. A Worker boundary can catch the
+trap but cannot resume Java cleanup or undo effects. A 24-case Gradle test run showed the opt-out
+reaches `generateWasmGC`, and `ByteboxPluginTest` pins it. A hello world built with
+`-Pteavm.wasm-gc.strict=false` measured 23,479 bytes against 26,562 by default.
+
+Both arms below have the tuned changes; only `strict` differs. Three processes per arm, arm order
+reversed in the second pass, medians of each process's warm median.
+
+| Workload        | Strict ms | Non-strict ms |
+| --------------- | --------- | ------------- |
+| matrix multiply | 62.05     | 38.00         |
+| FP array map    | 52.02     | 31.29         |
+| L1 FP array map | 49.33     | 30.71         |
+| integer sum     | 83.65     | 74.84         |
+| array hash      | 22.14     | 16.10         |
+| log application | 68.95     | 62.49         |
+| n-body          | 97.30     | 97.21         |
+| large churn     | 1,061.64  | 1,078.13      |
+
+The paid run sent two requests per workload and arm. All 82 successful checksums agreed, both
+non-strict bounds cases returned 422 with a Wasm trap, and both strict calls caught the Java
+exception. Tail captured 51 of 84 events (31,090 CPU ms): log application read 316 ms strict and 279
+non-strict (two samples each), matrix multiply 552.5 strict (two) and 471 non-strict (one). That is
+too few samples to say more than the local table does. The 85 requests are estimated at no more than
+$0.051026 on the same assumptions. The non-strict timings bound what a selective optimisation could
+gain. One that hoists a bounds check has to prove it redundant or guard a fast loop and fall back to
+the strict loop, preserving the failing index and the writes before it. Strict stays the default.
+
+### Binaryen
+
+`wasm-opt` 132 needs `--closed-world` for type refining. With `--all-features` it produced exact
+reference types and then compact imports once descriptors were disabled, and Node rejected both.
+Limited to GC, reference types, exception handling, bulk memory and multivalue, the module passed
+all 15 kernel checksums and shrank from 50,804 to 39,131 bytes. One process with four warm samples
+per case gave mixed timing: matrix multiply 81.52 ms against 62.74, trees 100.90 against 118.86,
+n-body 97.15 against 98.45. That closes this flag set as a default, not the objective of a
+post-link optimiser. A profile of the log application (1,464 V8 samples) put 104 leaf samples in
+string hash and 477 in `StringBuilder` insert variants; inlining can move attribution to callers, and
+the profile covers one synthetic application.
+
+Not measured: startup cost of the plugin, the memory of the retained `Error` between a throw and a
+read, and any library whose runtime shape TeaVM 0.15.0 does not emit, where the stack patch passes
+through without a message. A newer TeaVM needs its runtime matcher checked before this section is
+claimed to still hold. The raw requests, traces, per-case CSV files and scripts stay local in the
+ignored `.remember/v11/edge/` directory; `bash .remember/v11/edge/build.sh` and `verify.mjs`
+regenerate the semantic results.
 
 ## Reproducibility
 

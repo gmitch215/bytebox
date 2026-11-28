@@ -33,6 +33,7 @@ A hello world Worker starts in **10 ms** and answers a request in under a millis
 - [Serialization](#-serialization)
 - [npm Packages](#-npm-packages)
 - [Startup](#-startup)
+- [Execution Speed](#-execution-speed)
 - [Concurrency](#-concurrency)
 - [Platform Limits](#-platform-limits)
 - [Out of Scope](#-out-of-scope)
@@ -60,10 +61,10 @@ The Gradle plugin:
 ```kotlin
 plugins {
 	java
-	id("dev.gmitch215.bytebox") version "1.0.1"
+	id("dev.gmitch215.bytebox") version "1.0.4"
 }
 
-dependencies { implementation("dev.gmitch215:bytebox-core:1.0.1") }
+dependencies { implementation("dev.gmitch215:bytebox-core:1.0.4") }
 ```
 
 The loader, for a Worker assembled by hand:
@@ -575,6 +576,22 @@ class library they are among the largest things a program can reach. Every featu
 
 `sizeReport` prints the module against the meter and against your budget. `size { budget = "250KiB" }`
 fails the build past a figure of your choosing.
+
+---
+
+## 🏁 Execution Speed
+
+Three compiler changes need no configuration. `Math.sqrt`, `Math.ceil` and `Math.floor` compile to
+WebAssembly instructions, `String.hashCode` and `Arrays.hashCode(char[])` hash four characters per
+step, and a thrown exception's stack is parsed when something reads it. Locally, a fresh string hash
+took 9.45 ms where it took 19.17, and a loop of 100,000 throws and catches 338 ms where it took
+7,116. Workloads that do none of this did not move.
+
+Strict mode stays on, so a null or out-of-bounds access throws a Java exception that `catch` and
+`finally` see. Turning it off in `teavm { wasmGC { strict.set(false) } }` took matrix multiply from
+62.05 ms to 38.00, at the price of a WebAssembly trap in place of the exception. The measurements
+and the limits of each change are in the [technical report](TECHNICAL_REPORT.md), and
+[ADVANCED_USAGE.md](ADVANCED_USAGE.md) covers the option.
 
 ---
 

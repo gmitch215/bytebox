@@ -137,6 +137,12 @@ JavaScript type information in descending order of reliability and falls back to
 dynamic representation when no static shape can be established, so a package without
 published types still binds.
 
+Three smaller changes target the cost of the generated code itself: square root, ceiling and floor
+compile to native WebAssembly instructions, character-array hashing reads four code units per step
+with unchanged integer overflow, and the generated runtime parses a captured stack only when it is
+read. TeaVM's strict checking, which keeps Java null and bounds exceptions catchable, stays the default
+and can be turned off per project.
+
 Fourteen samples in the repository each demonstrate one feature and double as the
 end-to-end check, and a verification step compiles every built module through the
 loader's own options before the build reports success.
@@ -157,6 +163,12 @@ results on every construct it accepts, across 48 pattern–input pairs; separate
 `(a+)+b` over inputs of 20 to 30 characters cost 14 ms in total on the reference JVM
 and 11,010 ms on the host engine, showing that semantic agreement does not imply
 equivalent cost.
+
+A later set of measurements priced the code-generation changes on a local engine and on deployed
+Workers. A loop of 100,000 caught exceptions fell from 7,116 ms to 338 ms and a fresh-string hash
+kernel from 19.2 ms to 9.4 ms. Turning strict checking off cut a matrix multiply from 62.1 ms to
+38.0 ms and left n-body unchanged. Deployed CPU samples were too sparse and too noisy to separate the
+smaller effects, a limit the report states with the unaffected workloads that moved as much.
 
 None of those measurements was obtainable without a way to deploy a managed runtime
 to this platform, which is the research role the software plays. The study names this

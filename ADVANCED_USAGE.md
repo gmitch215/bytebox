@@ -24,6 +24,61 @@ The size consequence follows from the same fact. An unimplemented handler is unr
 dead-code elimination removes it, and the binary agrees with the configuration about what the Worker
 does. `cron` is 38,134 bytes of WebAssembly against `hello-world`'s 25,334 (measured 2026-10-08).
 
+## Strict Wasm Checks
+
+Bytebox uses TeaVM's strict WasmGC mode by default. Java null and array bounds checks throw
+`NullPointerException` and `ArrayIndexOutOfBoundsException`, so Java code can catch them and run
+its `finally` blocks.
+
+To measure a workload with those checks disabled, set the existing TeaVM Gradle option in
+`build.gradle.kts`:
+
+```kotlin
+teavm {
+	wasmGC {
+		strict.set(false)
+	}
+}
+```
+
+For a one-off build, pass `-Pteavm.wasm-gc.strict=false` to Gradle. With strict mode
+off, a null or out-of-bounds access can trap in WebAssembly. A trap skips Java `catch` and
+`finally` and leaves earlier side effects in place. Use this setting only when that
+behavior is acceptable. It can help tight array loops, and the effect varies by workload. Locally,
+matrix multiply took 38.00 ms instead of 62.05 and a floating-point array map 31.29 instead of
+52.02, while n-body and a large allocation workload did not move. The technical report has the
+whole table and the deployed run. Keep the default unless a profile shows bounds checks are the
+cost, and test the failure path before shipping the change.
+
+## Hot Paths in the Compiler
+
+Three changes apply to every WasmGC build and need no configuration.
+
+`Math.sqrt`, `Math.ceil` and `Math.floor` on a `double` compile to the WebAssembly instruction. TeaVM
+called out to JavaScript for each of them, which crossed the boundary per call and added three imports
+to the module. A module that calls only `Math.sqrt` lost all three imports and 55 bytes. A probe of
+36 inputs, signed zero, NaN, infinity and subnormals among them, matched the JVM.
+
+`String.hashCode` and `Arrays.hashCode(char[])` read four UTF-16 units per step and keep the `int`
+overflow of the sequential loop, so the values are the JVM's: 400,000 inputs matched HotSpot. The
+cached field and the zero sentinel of `String.hashCode` are unchanged. A fresh string hash measured
+9.45 ms where it took 19.17, and the array hash kernel 22.69 ms where it took 43.29. HotSpot's
+intrinsic is still faster, at 3.90 ms for the array hash. The rewrite needs TeaVM's `characters` and
+`hashCode` fields on `String`, and does nothing when they are missing.
+
+The generated runtime parsed every captured stack when the exception was thrown. The pack step now
+keeps the `Error` and parses its stack when something reads the frames. A loop of 100,000 throws and
+catches took 337.96 ms where it took 7,116.45, and a caught array bounds failure 142.80 ms where it
+took 3,340.03. Two limits: the patch is applied by `PackWasmTask` to the runtime TeaVM 0.15.0 writes,
+so a Worker assembled by hand around the npm loader does not get it, and a runtime of another shape
+passes through unchanged and without a message. If code replaces `Error.prepareStackTrace` between
+the throw and the read, the frames come from the replacement.
+
+The three changes cost bytes only where the program reaches them: the `hello-world` module is
+unchanged at 26,562 bytes, the hash kernel module grew by 184 and the log application by 91. Seven
+samples are larger in the table under Running the Samples as a Check than they were before; the growth
+was not split between these changes and the earlier ones.
+
 ## Blocking Calls, One Thread
 
 `env.kv().get("key")` looks synchronous and returns a `String`. Underneath it is a promise, and the
@@ -359,7 +414,8 @@ from a probe of 21 constructs, with no difference. `@JSONType` Kotlin classes ge
 and a Kotlin `DurableObject` class is found and exported. The codec round trip was not run in a
 module.
 
-The size is whatever the standard library reaches. `samples/kotlin` is 46,761 bytes. The 13-construct
+The size is whatever the standard library reaches. `samples/kotlin` is 46,973 bytes (46,761 before
+1.0.4; the transcript sizes below were not rebuilt). The 13-construct
 transcript is 304,569 as a class handler and 304,498 as an `object`, and the probe 359,988, against
 26,562 for `hello-world` and 27,417 for the control the transcripts are measured against
 (`experiments/dep-none`), all built from one tree on 2026-10-09, one build each. They were 221,364,
@@ -688,29 +744,30 @@ both HTTP clients, `java.util.regex` and `String.format` in one binary.
 platform module it imports, so a module that compiles and cannot start fails there.
 
 Ordered by compiled size, smallest first, as `wc -c` counted `app.wasmbin` after one
-`../gradlew buildWorkers` on 2026-10-09, after the Durable Object, parse and `Float.toString` changes:
+`../gradlew buildWorkers` on 2026-11-27, with the 1.0.4 hot-path changes:
 
 | Sample               | `app.wasmbin` bytes |
 | -------------------- | ------------------- |
 | `hello-world`        | 26,562              |
 | `npm-dependency`     | 31,013              |
-| `html-rewriter`      | 37,605              |
+| `html-rewriter`      | 37,806              |
 | `cron`               | 40,332              |
 | `cache`              | 40,714              |
 | `email-router`       | 41,624              |
 | `kv-counter`         | 44,615              |
 | `tcp-client`         | 45,586              |
-| `workflow`           | 46,345              |
-| `kotlin`             | 46,761              |
-| `durable-object`     | 48,918              |
-| `queue-consumer`     | 53,227              |
-| `mixed-dependencies` | 99,878              |
-| `standard-library`   | 595,366             |
+| `workflow`           | 46,536              |
+| `kotlin`             | 46,973              |
+| `durable-object`     | 49,223              |
+| `queue-consumer`     | 53,439              |
+| `mixed-dependencies` | 100,145             |
+| `standard-library`   | 600,631             |
 
-`durable-object` grew the most since the previous table (40,931 to 48,918 bytes) and `workflow` by
-133; the other rows are unchanged to the byte except `standard-library` (581,969 to 595,366). None of
-the growth is split further. `hello-world` is 26,562 bytes, of which the report measures 807 as the
-module-start fiber. `standard-library` is close to the other thirteen together (603,180 bytes). The
+Against the 2026-10-09 table, `standard-library` grew the most (595,366 to 600,631 bytes), then
+`durable-object` (305), `mixed-dependencies` (267), `kotlin` and `queue-consumer` (212 each),
+`html-rewriter` (201) and `workflow` (191). The other seven rows are unchanged to the byte. None of the
+growth is split further. `hello-world` is 26,562 bytes, of which the report measures 807 as the
+module-start fiber. `standard-library` is close to the other thirteen together (604,568 bytes). The
 older sizes in the [technical report](TECHNICAL_REPORT.md) are from earlier builds.
 
 To deploy one and see the figure Cloudflare meters:
