@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.util.regex.Pattern;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.DirectoryProperty;
@@ -32,6 +32,51 @@ import org.gradle.api.tasks.TaskAction;
  */
 @CacheableTask
 public abstract class PackWasmTask extends DefaultTask {
+
+	private static final Pattern EAGER_STACK = Pattern.compile(
+		"(takeStackTrace\\([\\w$]+\\)\\{)const ([\\w$]+)=\\(new Error\\)\\.stack\\?\\?\"\";" +
+			"const ([\\w$]+)=\\[\\];(for\\(const [\\w$]+ of \\2\\.split\\(\"\\\\n\"\\)\\)" +
+			"\\{const [\\w$]+=[\\w$]+\\.exec\\([\\w$]+\\);if\\([^{}]+\\)" +
+			"\\{\\3\\.push\\(parseInt\\([\\w$]+\\[1\\],16\\)\\)\\}\\})" +
+			"(return\\{getStack\\(\\)\\{)"
+	);
+
+	/**
+	 * Defers TeaVM's parsing of a captured stack until something reads it.
+	 *
+	 * @param runtime the generated runtime
+	 * @return the runtime with the one eager capture block rewritten, or unchanged when it is
+	 *     absent, ambiguous or already rewritten
+	 */
+	static String lazyStackTrace(String runtime) {
+		String captured = "$byteboxStackError";
+		if (runtime.contains(captured)) return runtime;
+		var match = EAGER_STACK.matcher(runtime);
+		if (!match.find()) return runtime;
+		int start = match.start();
+		int end = match.end();
+		String stack = match.group(2);
+		String addresses = match.group(3);
+		// retain the captured error and defer only the address extraction
+		String replacement =
+			match.group(1) +
+			"const " +
+			captured +
+			"=new Error;let " +
+			addresses +
+			";" +
+			match.group(5) +
+			"if(" +
+			addresses +
+			"===undefined){" +
+			addresses +
+			"=[];" +
+			match.group(4).replace(stack + ".split(", "(" + captured + ".stack??\"\").split(") +
+			"}";
+		return match.find()
+			? runtime
+			: runtime.substring(0, start) + replacement + runtime.substring(end);
+	}
 
 	/** {@return the compiled module} */
 	@InputFile
@@ -79,10 +124,9 @@ public abstract class PackWasmTask extends DefaultTask {
 			// `.wasmbin` rather than `.wasm`, so a bundler's own WebAssembly handling does not claim
 			// it and the Data module rule is what applies
 			Files.write(target.resolve("app.wasmbin"), raw);
-			Files.copy(
-				getRuntime().get().getAsFile().toPath(),
+			Files.writeString(
 				target.resolve("app.wasm-runtime.js"),
-				StandardCopyOption.REPLACE_EXISTING
+				lazyStackTrace(Files.readString(getRuntime().get().getAsFile().toPath()))
 			);
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);

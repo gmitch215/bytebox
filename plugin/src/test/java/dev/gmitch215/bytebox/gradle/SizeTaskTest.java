@@ -40,6 +40,24 @@ class SizeTaskTest {
 	}
 
 	@Test
+	void defersStackParsingInPackedRuntime() throws IOException {
+		var task = pack(module(1024));
+		String runtime =
+			"takeStackTrace(r){const e=(new Error).stack??\"\";" +
+			"const t=[];for(const n of e.split(\"\\n\")){const o=s.exec(n);" +
+			"if(o!==null&&o.length>=2){t.push(parseInt(o[1],16))}}" +
+			"return{getStack(){return decode(t,r)}}}";
+		Files.writeString(task.getRuntime().get().getAsFile().toPath(), runtime);
+		task.pack();
+		String packed = Files.readString(directory.resolve("worker/src/app.wasm-runtime.js"));
+		assertTrue(packed.indexOf("new Error") < packed.indexOf("getStack"));
+		assertTrue(packed.indexOf("getStack") < packed.indexOf(".stack"));
+		assertTrue(packed.contains("return decode(t,r)"));
+		assertEquals(packed, PackWasmTask.lazyStackTrace(packed));
+		assertEquals(runtime + runtime, PackWasmTask.lazyStackTrace(runtime + runtime));
+	}
+
+	@Test
 	@DisplayName("carries the module raw until the platform would refuse raw bytes")
 	void resolvesTheModuleType() throws IOException {
 		PackWasmTask task = pack(module(1024));
