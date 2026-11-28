@@ -18,7 +18,7 @@
     },
     "npm": {
       "name": "@gmitch215/bytebox",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "bin": {
         "bytebox-bindgen": "dist/bin/bindgen.js",
       },
