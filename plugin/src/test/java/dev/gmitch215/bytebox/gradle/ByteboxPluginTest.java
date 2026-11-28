@@ -22,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.teavm.gradle.api.OptimizationLevel;
 import org.teavm.gradle.api.TeaVMExtension;
+import org.teavm.gradle.tasks.GenerateWasmGCTask;
 
 @DisplayName("applying the plugin")
 class ByteboxPluginTest {
@@ -44,6 +45,17 @@ class ByteboxPluginTest {
 	void appliesWhatItNeeds() {
 		assertTrue(project.getPluginManager().hasPlugin("java"));
 		assertTrue(project.getPluginManager().hasPlugin("org.teavm"));
+	}
+
+	@Test
+	void letsProjectsOptOutOfStrictWasmChecks() {
+		var wasm = project.getExtensions().getByType(TeaVMExtension.class).getWasmGC();
+		var generate = project.getTasks().named("generateWasmGC", GenerateWasmGCTask.class).get();
+		assertTrue(generate.getStrict().get());
+
+		wasm.getStrict().set(false);
+
+		assertFalse(generate.getStrict().get());
 	}
 
 	@Test
@@ -200,19 +212,18 @@ class ByteboxPluginTest {
 	@Test
 	@DisplayName("puts the npm bindings on the main source set, because a project calls them")
 	void bindingsOnMain() {
-		boolean generated =
-			project
-				.getExtensions()
-				.getByType(JavaPluginExtension.class)
-				.getSourceSets()
-				.getByName("main")
-				.getJava()
-				.getSrcDirs()
-				.stream()
-				// compared as path elements rather than as text, because a separator is the host's
-				.anyMatch(directory ->
-					directory.toPath().endsWith(Path.of("generated", "sources", "bytebox", "npm"))
-				);
+		boolean generated = project
+			.getExtensions()
+			.getByType(JavaPluginExtension.class)
+			.getSourceSets()
+			.getByName("main")
+			.getJava()
+			.getSrcDirs()
+			.stream()
+			// compared as path elements rather than as text, because a separator is the host's
+			.anyMatch(directory ->
+				directory.toPath().endsWith(Path.of("generated", "sources", "bytebox", "npm"))
+			);
 
 		assertTrue(generated, "the generated bindings are not a main source directory");
 	}
